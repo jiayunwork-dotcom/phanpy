@@ -1,6 +1,7 @@
 import { execSync } from 'child_process';
+import { createHash } from 'crypto';
 import fs from 'fs';
-import { resolve } from 'path';
+import { dirname, join, relative, resolve, sep } from 'path';
 
 import { lingui } from '@lingui/vite-plugin';
 import preact from '@preact/preset-vite';
@@ -85,6 +86,98 @@ logger.warn = (msg, options) => {
   }
   originalWarn(msg, options);
 };
+
+// Source maps are generated for diagnostics (Rollbar) only — they must NOT
+// ship inside `dist/`. The build emits them with `sourcemap: 'hidden'` (no
+// `sourceMappingURL` references in public files), then this plugin moves the
+// maps out of `dist/` into a sibling `sourcemaps/` directory and records a
+// manifest so scripts/collect-rollbar-sourcemaps.js can verify that every
+// map really belongs to this exact build.
+const SOURCEMAPS_DIR = 'sourcemaps';
+const toPosixPath = (path) => path.split(sep).join('/');
+const sha256File = (path) =>
+  createHash('sha256').update(fs.readFileSync(path)).digest('hex');
+
+function extractSourcemapsPlugin() {
+  let outDir;
+  let mapsDir;
+  return {
+    name: 'phanpy:extract-sourcemaps',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+      mapsDir = resolve(config.root, SOURCEMAPS_DIR);
+    },
+    // Runs after vite-plugin-pwa has built and renamed sw.js (post + sequential)
+    closeBundle: {
+      sequential: true,
+      order: 'post',
+      handler() {
+        if (!outDir || !fs.existsSync(outDir)) return;
+
+        // Start from a clean slate: this directory must only ever reflect
+        // the maps of the build that just finished
+        fs.rmSync(mapsDir, { recursive: true, force: true });
+
+        const files = [];
+        const walk = (dir) => {
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = join(dir, entry.name);
+            if (entry.isDirectory()) walk(full);
+            else if (entry.isFile()) files.push(full);
+          }
+        };
+        walk(outDir);
+
+        // Move every emitted source map out of the deployable directory
+        const manifestFiles = {};
+        for (const full of files) {
+          if (!full.endsWith('.map')) continue;
+          const rel = relative(outDir, full);
+          const dest = join(mapsDir, rel);
+          fs.mkdirSync(dirname(dest), { recursive: true });
+          fs.renameSync(full, dest);
+          const scriptRel = rel.slice(0, -'.map'.length);
+          const scriptFull = join(outDir, scriptRel);
+          if (fs.existsSync(scriptFull)) {
+            manifestFiles[toPosixPath(scriptRel)] = {
+              map: toPosixPath(rel),
+              scriptSha256: sha256File(scriptFull),
+              mapSha256: sha256File(dest),
+            };
+          }
+        }
+
+        // Safety net: public files must not keep any source map references
+        for (const full of files) {
+          if (!/\.(js|mjs|css)$/.test(full) || !fs.existsSync(full)) continue;
+          const code = fs.readFileSync(full, 'utf-8');
+          const cleaned = full.endsWith('.css')
+            ? code.replace(/\n?\/\*# sourceMappingURL=[^*]*\*\/\n?$/, '')
+            : code.replace(/\n?\/\/# sourceMappingURL=\S+\n?$/, '');
+          if (cleaned !== code) fs.writeFileSync(full, cleaned);
+        }
+
+        // Record which maps belong to which public scripts of this build
+        const manifest = {
+          version: 1,
+          commitHash,
+          buildTime: buildTime.toISOString(),
+          files: Object.fromEntries(
+            Object.entries(manifestFiles).sort(([a], [b]) =>
+              a.localeCompare(b),
+            ),
+          ),
+        };
+        fs.mkdirSync(mapsDir, { recursive: true });
+        fs.writeFileSync(
+          join(mapsDir, 'manifest.json'),
+          JSON.stringify(manifest, null, 2) + '\n',
+        );
+      },
+    },
+  };
+}
 
 // https://vitejs.dev/config/
 export default defineConfig(({ command }) => {
@@ -331,9 +424,14 @@ export default defineConfig(({ command }) => {
           }
         },
       },
+      // Has to run last: moves source maps out of dist/ once every other
+      // plugin (including the service worker build) is done writing
+      extractSourcemapsPlugin(),
     ],
     build: {
-      sourcemap: true,
+      // Maps are generated but not referenced from public files; they are
+      // moved out of dist/ by extractSourcemapsPlugin for diagnostics only
+      sourcemap: 'hidden',
       cssCodeSplit: false,
       rolldownOptions: {
         external: ['@xmldom/xmldom'], // exifreader's optional dependency, not needed

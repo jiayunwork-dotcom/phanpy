@@ -37,32 +37,9 @@ jobs:
 
       - name: Gather source map paths
         id: maps
-        run: |
-          set -e
-          # Find all .js.map files under dist and produce a space-separated list
-          SOURCE_MAPS=$(find dist -type f -name '*.js.map' -print | tr '\n' ' ' | sed -E 's/ $//' || true)
-          if [ -z "$SOURCE_MAPS" ]; then
-            echo "No source maps found under dist"
-            echo "source_maps=" >> $GITHUB_OUTPUT
-            echo "minified_urls=" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # Derive minified URLs from each map file. Preserve path under `dist`.
-          HOST_BASE="https://dev.phanpy.social"
-          MINIFIED_URLS=""
-          for map_path in $SOURCE_MAPS; do
-            rel_path=${map_path#dist/}
-            minified_rel_path=${rel_path%.map}
-            if [ -z "$MINIFIED_URLS" ]; then
-              MINIFIED_URLS="$HOST_BASE/$minified_rel_path"
-            else
-              MINIFIED_URLS="$MINIFIED_URLS $HOST_BASE/$minified_rel_path"
-            fi
-          done
-
-          echo "source_maps=$SOURCE_MAPS" >> $GITHUB_OUTPUT
-          echo "minified_urls=$MINIFIED_URLS" >> $GITHUB_OUTPUT
+        # Validates that every public script has a matching source map from
+        # this exact build; fails (and uploads nothing) otherwise
+        run: node scripts/collect-rollbar-sourcemaps.js
 
       - name: Deploy to Rollbar
         uses: rollbar/github-deploy-action@2.1.2

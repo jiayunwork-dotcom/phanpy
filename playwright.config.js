@@ -20,6 +20,8 @@ console.debug = () => {};
  */
 export default defineConfig({
   testDir: './tests',
+  // Node-based regression tests, run with: node --test
+  testIgnore: '**/regression/**',
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
