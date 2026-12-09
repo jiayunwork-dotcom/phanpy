@@ -251,6 +251,10 @@ Available variables:
   - App title, when installed as PWA, shown in the Home screen, macOS dock, Windows taskbar, etc
   - OpenGraph card title, when shared on social networks
   - Client name, when [registering the app for authentication](https://docs.joinmastodon.org/client/token/#app) and shown as client used on posts in some apps/clients
+  - Resolution rules (for custom builds using `.env.local`):
+    - A value set directly in the build process environment is used verbatim.
+    - Otherwise the value from the env files (`.env.local` overrides `.env`) is used. Inside it, variable references may only point at the public variables `PHANPY_DEFAULT_LANG` and `PHANPY_WEBSITE` (e.g. `PHANPY_CLIENT_NAME=App ${PHANPY_DEFAULT_LANG}`); references to any other variable resolve as empty, or as the literal `${OTHER:-default}` when a default is given. This keeps process-only secrets from ever being baked into the published files.
+    - An empty/blank name, or one longer than 128 UTF-8 bytes, falls back to `Phanpy`.
 - `PHANPY_WEBSITE` (optional but recommended, no defaults) affects:
   - Canonical URL of the website
   - OpenGraph card URL, when shared on social networks

@@ -2,9 +2,8 @@ import { useLayoutEffect } from 'preact/hooks';
 import { matchPath } from 'react-router-dom';
 import { subscribeKey } from 'valtio/utils';
 
+import getClientName from './client-name';
 import states from './states';
-
-const { PHANPY_CLIENT_NAME: CLIENT_NAME } = import.meta.env;
 
 export default function useTitle(title, path) {
   function setTitle() {
@@ -25,7 +24,8 @@ export default function useTitle(title, path) {
     }
     console.debug('setTitle', { title, path, currentLocation, paths, matched });
     if (matched) {
-      document.title = title ? `${title} / ${CLIENT_NAME}` : CLIENT_NAME;
+      const clientName = getClientName();
+      document.title = title ? `${title} / ${clientName}` : clientName;
     }
   }
 

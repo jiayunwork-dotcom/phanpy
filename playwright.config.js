@@ -49,6 +49,14 @@ export default defineConfig({
     {
       name: 'Mobile Safari',
       use: { ...devices['iPhone 13 Mini'] },
+      // The client-name E2E has its own Chromium project below so it can run
+      // in environments without the WebKit browser build
+      testIgnore: '**/client-name.spec.js',
+    },
+    {
+      name: 'Client Name Chromium',
+      testMatch: '**/client-name.spec.js',
+      use: { ...devices['Desktop Chrome'], channel: undefined },
     },
   ],
 

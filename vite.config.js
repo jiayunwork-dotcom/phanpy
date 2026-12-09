@@ -14,13 +14,13 @@ import { VitePWA } from 'vite-plugin-pwa';
 import removeConsole from 'vite-plugin-remove-console';
 import { run } from 'vite-plugin-run';
 
+import { escapeHtml, resolveClientName } from './scripts/client-name-env.js';
 import { ALL_LOCALES } from './src/locales.js';
 
 const allowedEnvPrefixes = ['VITE_', 'PHANPY_'];
 const { NODE_ENV } = process.env;
 const {
   PHANPY_WEBSITE: WEBSITE,
-  PHANPY_CLIENT_NAME: CLIENT_NAME,
   PHANPY_APP_ERROR_LOGGING: ERROR_LOGGING,
   PHANPY_REFERRER_POLICY: REFERRER_POLICY,
   PHANPY_DISALLOW_ROBOTS: DISALLOW_ROBOTS,
@@ -29,6 +29,15 @@ const {
   PHANPY_BUILD_TIME: BUILD_TIME,
   PHANPY_DEV,
 } = loadEnv('production', process.cwd(), allowedEnvPrefixes);
+
+// The client name is resolved separately from Vite's own env loading so that
+// references inside `.env.local` can only expand to allow-listed public
+// variables — secrets in the process environment must never reach dist/.
+const { clientName: CLIENT_NAME } = resolveClientName(
+  process.cwd(),
+  'production',
+);
+console.log(`client name: ${CLIENT_NAME}`);
 
 const now = new Date();
 const buildTime = BUILD_TIME ? new Date(BUILD_TIME) : now;
@@ -97,6 +106,38 @@ const SOURCEMAPS_DIR = 'sourcemaps';
 const toPosixPath = (path) => path.split(sep).join('/');
 const sha256File = (path) =>
   createHash('sha256').update(fs.readFileSync(path)).digest('hex');
+
+// Injects the resolved client name into the HTML entries *instead of* letting
+// Vite expand the `%PHANPY_CLIENT_NAME%` placeholders itself. The name only
+// lands in HTML (title, apple title, document meta) and the PWA manifest —
+// never in the JS/CSS bundles, whose hashes therefore stay stable across
+// custom builds. The runtime reads it back from the document meta tag, so it
+// keeps working when the web manifest fails to load (e.g. returns 404).
+function clientNameHtmlPlugin(clientName, isBuild) {
+  const escapedName = escapeHtml(clientName);
+  const metaTag = `<meta name="phanpy-client-name" content="${escapedName}" />`;
+  return {
+    name: 'phanpy:client-name-html',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        let result = html
+          .replaceAll('%PHANPY_CLIENT_NAME%', escapedName)
+          .replace(/(<head[^>]*>)/i, `$1\n    ${metaTag}`);
+        // In dev, modules can be evaluated before the document is queried;
+        // expose the name as a global as an extra fallback. Nothing is
+        // injected in production builds, keeping JS bundles name-free.
+        if (!isBuild) {
+          const devScript = `<script>globalThis.__PHANPY_CLIENT_NAME__=${JSON.stringify(
+            clientName,
+          )};</script>`;
+          result = result.replace(/(<head[^>]*>)/i, `$1\n    ${devScript}`);
+        }
+        return result;
+      },
+    },
+  };
+}
 
 function extractSourcemapsPlugin() {
   let outDir;
@@ -213,6 +254,9 @@ export default defineConfig(({ command }) => {
       preprocessorMaxWorkers: 1,
     },
     plugins: [
+      // Replaces the client-name placeholders before Vite's own HTML env
+      // expansion, keeping the resolved name out of the JS bundles
+      clientNameHtmlPlugin(CLIENT_NAME, isBuild),
       // Has to come before preact(), else JSX macros won't be transformed
       // https://lingui.dev/blog/2026/10/01/native-macro-transform
       lingui({ macroTransform: true }),

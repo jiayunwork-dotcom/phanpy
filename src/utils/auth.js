@@ -1,10 +1,7 @@
+import getClientName from './client-name';
 import { generateCodeChallenge, verifier } from './oauth-pkce';
 
-const {
-  DEV,
-  PHANPY_CLIENT_NAME: CLIENT_NAME,
-  PHANPY_WEBSITE: WEBSITE,
-} = import.meta.env;
+const { DEV, PHANPY_WEBSITE: WEBSITE } = import.meta.env;
 
 const SCOPES = 'read write follow push';
 
@@ -25,7 +22,7 @@ const REDIRECT_URI = DEV || !sameSite ? currentLocation : WEBSITE;
 
 export async function registerApplication({ instanceURL }) {
   const registrationParams = new URLSearchParams({
-    client_name: CLIENT_NAME,
+    client_name: getClientName(),
     redirect_uris: REDIRECT_URI,
     scopes: SCOPES,
   });

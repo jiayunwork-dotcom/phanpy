@@ -39,6 +39,7 @@ src/locales/*.js
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+/tests/e2e/builds/
 
 # Generated mock screenshots
 /mock-screenshots/

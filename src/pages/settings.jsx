@@ -15,6 +15,7 @@ import Link from '../components/link';
 import RelativeTime from '../components/relative-time';
 import languages from '../data/translang-languages';
 import { api, getPreferences, setPreferences } from '../utils/api';
+import getClientName from '../utils/client-name';
 import getTranslateTargetLanguage from '../utils/get-translate-target-language';
 import localeCode2Text from '../utils/localeCode2Text';
 import prettyBytes from '../utils/pretty-bytes';
@@ -40,8 +41,12 @@ const {
   PHANPY_TRANSLANG_INSTANCES: TRANSLANG_INSTANCES,
   PHANPY_IMG_ALT_API_URL: IMG_ALT_API_URL,
   PHANPY_GIPHY_API_KEY: GIPHY_API_KEY,
-  PHANPY_CLIENT_NAME: CLIENT_NAME,
 } = import.meta.env;
+
+// Kept as a named binding so the Lingui message id stays `Install
+// {CLIENT_NAME}` across all locale catalogs; the value is read from the
+// document's client-name meta tag rather than baked into the bundle.
+const CLIENT_NAME = getClientName();
 
 const targetLanguages = Object.entries(languages.tl).map(([code, name]) => ({
   code,
